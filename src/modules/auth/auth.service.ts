@@ -20,6 +20,7 @@ import { RegisterDto } from './dto/register.dto';
 import { WithdrawDto } from './dto/withdraw.dto';
 import { ensureExpertProfile } from '../expert-profiles/ensure-expert-profile';
 import { userDisplayName } from '../users/user-display-name';
+import { assertNoBannedWords } from '../moderation/banned-words';
 
 const APPLE_JWKS_URI = 'https://appleid.apple.com/auth/keys';
 const APPLE_ISSUER = 'https://appleid.apple.com';
@@ -50,6 +51,7 @@ export class AuthService {
   }
 
   async register(dto: RegisterDto): Promise<AuthTokenResponseDto> {
+    assertNoBannedWords(dto.nickname);
     const existing = await this.userRepository.findOne({ where: { email: dto.email }, withDeleted: true });
     if (existing) {
       if (!existing.deletedAt) throw new ConflictException('이미 가입된 이메일입니다.');

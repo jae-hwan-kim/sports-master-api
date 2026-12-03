@@ -8,13 +8,14 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Not, Repository } from 'typeorm';
+import { IsNull, Not, Repository } from 'typeorm';
 import { requireEnv } from '../../common/config/require-env';
 import { ChatRoom } from '../chat-rooms/chat-room.entity';
 import { DiagnosisRequest, DiagnosisStatus } from '../diagnoses/diagnosis-request.entity';
 import { ExpertProfile } from '../expert-profiles/expert-profile.entity';
 import { Review } from './review.entity';
 import { ReviewLinkVisit } from './review-link-visit.entity';
+import { refreshExpertStats } from './refresh-expert-stats';
 import { ReviewDeleteRequest, DeleteRequestStatus } from './review-delete-request.entity';
 import {
   DeleteRequestResponseDto,
@@ -26,6 +27,9 @@ import {
 import { CreateDiagnosisReviewDto } from './dto/create-diagnosis-review.dto';
 import { UpdateReviewDto } from './dto/update-review.dto';
 import { ensureExpertProfile, expertDisplayName } from '../expert-profiles/ensure-expert-profile';
+import { assertNoBannedWords } from '../moderation/banned-words';
+import { isExpertAvailable } from '../moderation/visibility';
+import { VisibilityService } from '../moderation/visibility.service';
 
 export type ReviewSortType = 'latest' | 'best';
 
@@ -49,6 +53,7 @@ export class ReviewsService {
     @InjectRepository(ChatRoom) private readonly chatRoomRepository: Repository<ChatRoom>,
     private readonly jwtService: JwtService,
     private readonly config: ConfigService,
+    private readonly visibility: VisibilityService,
   ) {}
 
   // 리뷰 요청 링크 토큰 → 명인 프로필 ID (명인 단위 / 채팅방 단위 토큰 모두 지원)
@@ -75,7 +80,7 @@ export class ReviewsService {
       where: { id: expertProfileId },
       relations: { user: true },
     });
-    if (!expert) throw new NotFoundException('명인 프로필이 없습니다.');
+    if (!expert || !isExpertAvailable(expert)) throw new NotFoundException('명인 프로필이 없습니다.');
     const isMine = expert.userId === userId;
     // 링크로 방문한 고객 → 리뷰 작성 목록(my-sent)에 명인 추가 (본인 링크는 기록하지 않음)
     if (!isMine) {
@@ -99,8 +104,12 @@ export class ReviewsService {
   }
 
   async createReview(userId: number, dto: CreateDiagnosisReviewDto): Promise<{ id: number }> {
-    const expert = await this.expertProfileRepository.findOne({ where: { id: dto.expertProfileId } });
-    if (!expert) throw new NotFoundException('명인 프로필이 없습니다.');
+    const expert = await this.expertProfileRepository.findOne({
+      where: { id: dto.expertProfileId },
+      relations: { user: true },
+    });
+    if (!expert || !isExpertAvailable(expert)) throw new NotFoundException('명인 프로필이 없습니다.');
+    assertNoBannedWords(dto.comment);
     if (expert.userId === userId) throw new ForbiddenException('본인에게는 리뷰를 작성할 수 없습니다.');
 
     // 명인이 보낸 리뷰 링크로 들어온 경우 진단요청 이력 없이도 작성 가능 (외부 고객)
@@ -132,13 +141,13 @@ export class ReviewsService {
       imageUrls: [],
     });
     const saved = await this.reviewRepository.save(review);
-    await this.refreshExpertStats(dto.expertProfileId);
+    await refreshExpertStats(this.reviewRepository.manager, dto.expertProfileId);
     return { id: saved.id };
   }
 
   async getMyReviews(userId: number, query: ReviewListQuery): Promise<PaginatedReviewsDto> {
     const expertProfile = await ensureExpertProfile(this.expertProfileRepository.manager, userId);
-    return this.getExpertReviews(expertProfile.id, query);
+    return this.getExpertReviews(userId, expertProfile.id, query);
   }
 
   async getMySummary(userId: number): Promise<ReviewSummaryDto> {
@@ -147,14 +156,27 @@ export class ReviewsService {
   }
 
   // 특정 명인의 리뷰 목록 — 명인 본인(me)과 고객의 명인 상세 '리뷰 보기'가 공용
-  async getExpertReviews(expertProfileId: number, query: ReviewListQuery): Promise<PaginatedReviewsDto> {
+  async getExpertReviews(
+    viewerId: number,
+    expertProfileId: number,
+    query: ReviewListQuery,
+  ): Promise<PaginatedReviewsDto> {
     const { sort = 'latest', photoOnly = false, page = 1, limit = 20 } = query;
 
     const qb = this.reviewRepository
       .createQueryBuilder('r')
       .leftJoinAndSelect('r.customer', 'customer')
       .leftJoinAndSelect('r.deleteRequests', 'dr', "dr.status = 'pending'")
-      .where('r.expertProfileId = :expertProfileId', { expertProfileId });
+      .where('r.expertProfileId = :expertProfileId', { expertProfileId })
+      .andWhere('r.hiddenAt IS NULL');
+    // 보는 사람이 차단·신고한 작성자와 리뷰는 제외 (평점·리뷰 수 요약은 그대로)
+    const hidden = await this.visibility.getHidden(viewerId);
+    if (hidden.userIds.length > 0) {
+      qb.andWhere('r.customerId NOT IN (:...hiddenUserIds)', { hiddenUserIds: hidden.userIds });
+    }
+    if (hidden.reviewIds.length > 0) {
+      qb.andWhere('r.id NOT IN (:...hiddenReviewIds)', { hiddenReviewIds: hidden.reviewIds });
+    }
 
     if (photoOnly) {
       qb.andWhere('jsonb_array_length(r."imageUrls") > 0');
@@ -170,7 +192,7 @@ export class ReviewsService {
       .skip((page - 1) * limit)
       .take(limit)
       .getManyAndCount();
-    return { data: reviews.map(r => this.toReviewDto(r)), total };
+    return { data: reviews.map(r => ({ ...this.toReviewDto(r), isMine: r.customerId === viewerId })), total };
   }
 
   async getExpertSummary(expertProfileId: number): Promise<ReviewSummaryDto> {
@@ -179,6 +201,7 @@ export class ReviewsService {
       .select('r.rating', 'rating')
       .addSelect('COUNT(*)', 'count')
       .where('r.expertProfileId = :id', { id: expertProfileId })
+      .andWhere('r.hiddenAt IS NULL')
       .groupBy('r.rating')
       .getRawMany();
 
@@ -199,6 +222,7 @@ export class ReviewsService {
     const photoReviewCount = await this.reviewRepository
       .createQueryBuilder('r')
       .where('r.expertProfileId = :id', { id: expertProfileId })
+      .andWhere('r.hiddenAt IS NULL')
       .andWhere('jsonb_array_length(r."imageUrls") > 0')
       .getCount();
 
@@ -214,7 +238,8 @@ export class ReviewsService {
       .leftJoinAndSelect('r.deleteRequests', 'dr', "dr.status = 'pending'")
       .leftJoinAndSelect('r.expertProfile', 'ep')
       .leftJoinAndSelect('ep.user', 'epUser')
-      .where('r.customerId = :customerId', { customerId });
+      .where('r.customerId = :customerId', { customerId })
+      .andWhere('r.hiddenAt IS NULL');
 
     if (photoOnly) qb.andWhere('jsonb_array_length(r."imageUrls") > 0');
     if (sort === 'best') qb.orderBy('r.rating', 'DESC');
@@ -231,22 +256,23 @@ export class ReviewsService {
 
   async updateReview(id: number, userId: number, dto: UpdateReviewDto): Promise<ReviewResponseDto> {
     const review = await this.reviewRepository.findOne({
-      where: { id },
+      where: { id, hiddenAt: IsNull() },
       relations: { deleteRequests: true },
     });
     if (!review) throw new NotFoundException('리뷰를 찾을 수 없습니다.');
     if (review.customerId !== userId) throw new ForbiddenException('본인의 리뷰만 수정할 수 있습니다.');
 
+    assertNoBannedWords(dto.comment);
     if (dto.rating !== undefined) review.rating = dto.rating;
     if (dto.comment !== undefined) review.comment = dto.comment;
 
     const saved = await this.reviewRepository.save(review);
-    await this.refreshExpertStats(review.expertProfileId);
+    await refreshExpertStats(this.reviewRepository.manager, review.expertProfileId);
     return this.toReviewDto(saved);
   }
 
   async deleteReview(id: number, userId: number): Promise<{ message: string }> {
-    const review = await this.reviewRepository.findOne({ where: { id } });
+    const review = await this.reviewRepository.findOne({ where: { id, hiddenAt: IsNull() } });
     if (!review) throw new NotFoundException('리뷰를 찾을 수 없습니다.');
     if (review.customerId !== userId) throw new ForbiddenException('본인의 리뷰만 삭제할 수 있습니다.');
 
@@ -255,26 +281,13 @@ export class ReviewsService {
       await manager.delete(ReviewDeleteRequest, { reviewId: id });
       await manager.delete(Review, { id });
     });
-    await this.refreshExpertStats(review.expertProfileId);
+    await refreshExpertStats(this.reviewRepository.manager, review.expertProfileId);
     return { message: '리뷰가 삭제되었습니다.' };
-  }
-
-  // 명인 프로필의 평점/리뷰 수 캐시 갱신 — 탐색·추천 정렬과 '평점 4+' 필터가 이 값을 사용
-  private async refreshExpertStats(expertProfileId: number): Promise<void> {
-    const row: { avg: string | null; count: string } | undefined = await this.reviewRepository
-      .createQueryBuilder('r')
-      .select('AVG(r.rating)', 'avg')
-      .addSelect('COUNT(*)', 'count')
-      .where('r.expertProfileId = :expertProfileId', { expertProfileId })
-      .getRawOne();
-    const count = Number(row?.count ?? 0);
-    const average = count > 0 ? Math.round(Number(row?.avg) * 10) / 10 : 0;
-    await this.expertProfileRepository.update(expertProfileId, { averageRating: average, totalReviewCount: count });
   }
 
   async createDeleteRequest(reviewId: number, requestedById: number): Promise<DeleteRequestResponseDto> {
     const review = await this.reviewRepository.findOne({
-      where: { id: reviewId },
+      where: { id: reviewId, hiddenAt: IsNull() },
       relations: { expertProfile: true },
     });
     if (!review) throw new NotFoundException('리뷰를 찾을 수 없습니다.');

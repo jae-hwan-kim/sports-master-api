@@ -2,7 +2,7 @@ import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/commo
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Not, Repository } from 'typeorm';
 import { requireEnv } from '../../common/config/require-env';
 import { ChatRoom } from '../chat-rooms/chat-room.entity';
 import { DiagnosisRequest, DiagnosisStatus } from '../diagnoses/diagnosis-request.entity';
@@ -16,6 +16,8 @@ import { UpdateModeDto } from '../users/dto/update-mode.dto';
 import { UpdateModeResponseDto } from '../users/dto/user-response.dto';
 import { User, UserMode } from '../users/user.entity';
 import { ensureExpertProfile, expertDisplayName } from '../expert-profiles/ensure-expert-profile';
+import { applyExpertVisibility } from '../moderation/visibility';
+import { VisibilityService } from '../moderation/visibility.service';
 
 const REVIEW_REQUEST_TOKEN_EXPIRES_IN = '7d';
 const FEATURED_EXPERTS_LIMIT = 10;
@@ -37,6 +39,7 @@ export class HomeService {
     @InjectRepository(ChatRoom) private readonly chatRoomRepository: Repository<ChatRoom>,
     private readonly jwtService: JwtService,
     private readonly config: ConfigService,
+    private readonly visibility: VisibilityService,
   ) {}
 
   async getExpertGrade(userId: number): Promise<ExpertProfileResponseDto> {
@@ -106,8 +109,8 @@ export class HomeService {
 
   // 이달의 소개 명인 — 광고 기능 전까지 광고 활성 명인 우선 + 평점/리뷰순으로 노출
   // 명인 인증 승인 처리 경로가 아직 없어 승인 여부로 거르지 않음 (승인 체계 생기면 다시 추가)
-  async getFeaturedExperts(): Promise<FeaturedExpertDto[]> {
-    const experts = await this.expertProfileRepository
+  async getFeaturedExperts(viewerId: number): Promise<FeaturedExpertDto[]> {
+    const qb = this.expertProfileRepository
       .createQueryBuilder('ep')
       .innerJoinAndSelect('ep.user', 'u')
       .where('u.deletedAt IS NULL')
@@ -122,8 +125,9 @@ export class HomeService {
       .addOrderBy('ep.averageRating', 'DESC')
       .addOrderBy('ep.totalReviewCount', 'DESC')
       .addOrderBy('ep.id', 'DESC')
-      .limit(FEATURED_EXPERTS_LIMIT)
-      .getMany();
+      .limit(FEATURED_EXPERTS_LIMIT);
+    applyExpertVisibility(qb, await this.visibility.getHidden(viewerId));
+    const experts = await qb.getMany();
 
     return experts.map(ep => ({
       id: ep.id,
@@ -139,8 +143,13 @@ export class HomeService {
 
   async getDiagnosisPreview(userId: number): Promise<DiagnosisIncomingItemDto[]> {
     const expertProfile = await this.getExpertProfileOrThrow(userId);
+    const { userIds } = await this.visibility.getHidden(userId);
     const requests = await this.diagnosisRequestRepository.find({
-      where: { expertProfileId: expertProfile.id, status: DiagnosisStatus.PENDING },
+      where: {
+        expertProfileId: expertProfile.id,
+        status: DiagnosisStatus.PENDING,
+        ...(userIds.length > 0 ? { customerId: Not(In(userIds)) } : {}),
+      },
       order: { createdAt: 'ASC' },
       take: 3,
     });

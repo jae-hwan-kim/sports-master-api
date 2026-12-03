@@ -5,6 +5,8 @@ import { ExpertProfile } from '../expert-profiles/expert-profile.entity';
 import { CustomerProfile } from '../customer-profiles/customer-profile.entity';
 import { AiRecommendationResponseDto, RecommendedExpertDto } from './dto/ai-recommendation-response.dto';
 import { expertDisplayName } from '../expert-profiles/ensure-expert-profile';
+import { applyExpertVisibility } from '../moderation/visibility';
+import { VisibilityService } from '../moderation/visibility.service';
 
 @Injectable()
 export class AiRecommendationsService {
@@ -13,6 +15,7 @@ export class AiRecommendationsService {
     private readonly expertRepo: Repository<ExpertProfile>,
     @InjectRepository(CustomerProfile)
     private readonly customerRepo: Repository<CustomerProfile>,
+    private readonly visibility: VisibilityService,
   ) {}
 
   async getRecommendedMasters(userId: number): Promise<AiRecommendationResponseDto> {
@@ -26,6 +29,7 @@ export class AiRecommendationsService {
       // 지역도 입력하지 않은 빈 프로필(가입 직후 자동 생성분)은 노출하지 않음
       .andWhere("ep.region <> ''")
       .limit(3);
+    applyExpertVisibility(qb, await this.visibility.getHidden(userId));
 
     if (customer?.region) {
       // 지역이 일치하는 명인 우선 — 완전 일치가 없으면 전체에서 추출

@@ -17,6 +17,7 @@ import { DiagnosesModule } from './modules/diagnoses/diagnoses.module';
 import { ExpertProfilesModule } from './modules/expert-profiles/expert-profiles.module';
 import { FavoriteExpertsModule } from './modules/favorite-experts/favorite-experts.module';
 import { HomeModule } from './modules/home/home.module';
+import { ModerationModule } from './modules/moderation/moderation.module';
 import { ReviewsModule } from './modules/reviews/reviews.module';
 import { UsersModule } from './modules/users/users.module';
 
@@ -64,6 +65,7 @@ import { UsersModule } from './modules/users/users.module';
     ExpertProfilesModule,
     FavoriteExpertsModule,
     HomeModule,
+    ModerationModule,
     ReviewsModule,
     UsersModule,
   ],

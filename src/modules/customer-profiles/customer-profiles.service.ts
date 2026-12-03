@@ -5,6 +5,7 @@ import { User } from '../users/user.entity';
 import { CustomerProfile } from './customer-profile.entity';
 import { CustomerProfileResponseDto } from './dto/customer-profile-response.dto';
 import { UpdateCustomerProfileDto } from './dto/update-customer-profile.dto';
+import { assertNoBannedWords } from '../moderation/banned-words';
 
 const REGIONS = [
   '서울',
@@ -47,6 +48,7 @@ export class CustomerProfilesService {
     const profile = (await this.findWithUser(userId)) ?? (await this.createEmpty(userId));
     // nickname은 User 테이블 컬럼
     if (dto.nickname !== undefined) {
+      assertNoBannedWords(dto.nickname);
       await this.repo.manager.update(User, userId, { nickname: dto.nickname });
       profile.user.nickname = dto.nickname;
     }
