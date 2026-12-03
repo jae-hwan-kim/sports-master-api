@@ -6,4 +6,9 @@ export class WithdrawDto {
   @IsString()
   @IsOptional()
   password?: string;
+
+  @ApiPropertyOptional({ description: '애플 로그인 사용자의 authorizationCode — 애플 연결 해제에 사용' })
+  @IsString()
+  @IsOptional()
+  appleAuthorizationCode?: string;
 }
