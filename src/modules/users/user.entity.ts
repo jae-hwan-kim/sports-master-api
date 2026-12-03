@@ -80,6 +80,10 @@ export class User {
   @Column({ type: 'timestamp', nullable: true, default: null })
   lastReviewStatShownAt: Date | null;
 
+  // 이용약관 동의 시각 — 비어 있으면 앱에서 동의 화면을 보여준다
+  @Column({ type: 'timestamp', nullable: true })
+  termsAgreedAt: Date | null;
+
   @CreateDateColumn()
   createdAt: Date;
 
