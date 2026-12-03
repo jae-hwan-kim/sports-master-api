@@ -9,6 +9,7 @@ import { RequestLogInterceptor } from './common/interceptors/request-log.interce
 import { AppService } from './app.service';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor';
 import { loggerConfig } from './config/logger.config';
+import { AdminModule } from './modules/admin/admin.module';
 import { AiRecommendationsModule } from './modules/ai-recommendations/ai-recommendations.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { CertificationsModule } from './modules/certifications/certifications.module';
@@ -57,6 +58,7 @@ import { UsersModule } from './modules/users/users.module';
         };
       },
     }),
+    AdminModule,
     AiRecommendationsModule,
     AuthModule,
     CertificationsModule,
