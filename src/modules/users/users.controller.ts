@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Patch, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Patch, Req, UseGuards, Post } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ApiDataResponse } from '../../common/decorators/api-data-response.decorator';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
@@ -28,5 +28,12 @@ export class UsersController {
   @Patch('me')
   updateMe(@Req() req: AuthenticatedRequest, @Body() dto: UpdateUserDto) {
     return this.usersService.updateMe(req.user.id, dto);
+  }
+
+  @ApiOperation({ summary: '이용약관 동의' })
+  @ApiDataResponse(UserResponseDto, { status: 201 })
+  @Post('me/terms-agreement')
+  agreeTerms(@Req() req: AuthenticatedRequest) {
+    return this.usersService.agreeTerms(req.user.id);
   }
 }

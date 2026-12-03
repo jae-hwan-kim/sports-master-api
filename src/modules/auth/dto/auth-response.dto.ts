@@ -24,6 +24,9 @@ export class AuthUserDto {
 
   @ApiProperty({ description: '자격증 이미지 업로드 여부', example: false })
   hasSubmittedCertification: boolean;
+
+  @ApiProperty({ description: '이용약관 동의 여부(false면 동의 화면 필요)', example: true })
+  hasAgreedTerms: boolean;
 }
 
 export class AuthTokenResponseDto {

@@ -83,6 +83,7 @@ export class AuthService {
         currentMode: (dto.mode as unknown as UserMode) ?? UserMode.CUSTOMER,
         // register()는 앱에서 항상 SignUpRoleSelect에서 명시적으로 고른 mode와 함께 호출됨
         hasSelectedMode: true,
+        termsAgreedAt: dto.agreedTerms ? new Date() : null,
         personalCode: await this.generatePersonalCode(),
       }),
     );
@@ -287,6 +288,7 @@ export class AuthService {
   }
 
   private async issueTokens(user: User): Promise<AuthTokenResponseDto> {
+    if (user.isActive === false) throw new UnauthorizedException('이용이 정지된 계정입니다.');
     const payload = { sub: user.id, currentMode: user.currentMode };
     const accessToken = await this.jwtService.signAsync(payload, {
       secret: requireEnv(this.config, 'JWT_ACCESS_SECRET'),
@@ -315,6 +317,7 @@ export class AuthService {
       socialProvider: user.authProvider,
       hasSelectedMode: user.hasSelectedMode,
       hasSubmittedCertification: user.hasSubmittedCertification,
+      hasAgreedTerms: !!user.termsAgreedAt,
     };
 
     return { user: authUser, accessToken, refreshToken };

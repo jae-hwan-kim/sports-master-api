@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import { AuthProvider, User } from './user.entity';
 import { UpdateUserDto } from './dto/update-user.dto';
@@ -44,6 +44,12 @@ export class UsersService {
     return this.toDto(saved);
   }
 
+  // 최초 동의 시각을 유지한다
+  async agreeTerms(userId: number): Promise<UserResponseDto> {
+    await this.userRepository.update({ id: userId, termsAgreedAt: IsNull() }, { termsAgreedAt: new Date() });
+    return this.getMe(userId);
+  }
+
   private toDto(user: User): UserResponseDto {
     return {
       id: user.id,
@@ -54,6 +60,7 @@ export class UsersService {
       currentMode: user.currentMode,
       socialProvider: user.authProvider,
       createdAt: user.createdAt,
+      hasAgreedTerms: !!user.termsAgreedAt,
     };
   }
 }
