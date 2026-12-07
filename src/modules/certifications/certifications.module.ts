@@ -10,5 +10,6 @@ import { CertificationsService } from './certifications.service';
   imports: [TypeOrmModule.forFeature([Certification, ExpertProfile]), AuthModule],
   controllers: [CertificationsController],
   providers: [CertificationsService],
+  exports: [CertificationsService],
 })
 export class CertificationsModule {}

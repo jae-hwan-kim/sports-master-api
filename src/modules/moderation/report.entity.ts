@@ -62,6 +62,10 @@ export class Report {
   @Column({ type: 'timestamp', nullable: true })
   processedAt: Date | null;
 
+  // 처리한 관리자 — 관리 화면 로그인으로 처리했을 때만 기록(X-Admin-Key 처리는 null)
+  @Column({ type: 'int', nullable: true })
+  processedByAdminId: number | null;
+
   @CreateDateColumn()
   createdAt: Date;
 }
