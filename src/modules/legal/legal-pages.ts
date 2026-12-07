@@ -25,11 +25,15 @@ function page(title: string, body: string): string {
     font-family: -apple-system, 'Apple SD Gothic Neo', sans-serif; word-break: keep-all; overflow-wrap: anywhere; }
   h1 { font-size: 24px; } h2 { font-size: 17px; margin-top: 28px; } a { color: #1F2A43; }
   nav { margin-top: 40px; padding-top: 16px; border-top: 1px solid #D9D9D9; display: flex; flex-wrap: wrap; gap: 16px; }
+  .cards { display: grid; gap: 12px; margin-top: 24px; padding: 0; list-style: none; }
+  .cards a { display: block; padding: 16px 20px; border: 1px solid #D9D9D9; border-radius: 12px; text-decoration: none; }
+  .cards strong { display: block; font-size: 17px; } .cards span { color: #5B6272; font-size: 14px; }
 </style>
 </head>
 <body>
 ${body}
 <nav>
+  <a href="/legal">목차</a>
   <a href="/legal/terms">이용약관</a>
   <a href="/legal/privacy">개인정보 처리방침</a>
   <a href="/legal/account-deletion">계정 삭제 안내</a>
@@ -80,5 +84,26 @@ export function supportPage(): string {
 <p>이용 문의, 부적절한 콘텐츠 신고, 개인정보 관련 요청: ${mailLink(`[${APP_NAME}] 문의`)}</p>
 <h2>부적절한 콘텐츠를 발견하셨나요?</h2>
 <p>앱의 더보기(⋯) 버튼에서 신고하거나 차단할 수 있습니다. 신고한 대상은 바로 보이지 않으며 운영자가 확인 후 조치합니다.</p>`,
+  );
+}
+
+const INDEX_ITEMS = [
+  { href: '/legal/terms', title: '이용약관', description: '서비스 이용 조건과 운영 정책' },
+  { href: '/legal/privacy', title: '개인정보 처리방침', description: '수집하는 개인정보와 보관·파기 기준' },
+  {
+    href: '/legal/account-deletion',
+    title: '계정 삭제 안내',
+    description: '앱에서 또는 이메일로 계정을 삭제하는 방법',
+  },
+  { href: '/legal/support', title: '고객 지원', description: '이용 문의와 부적절한 콘텐츠 신고' },
+];
+
+export function indexPage(): string {
+  const cards = INDEX_ITEMS.map(
+    item => `<li><a href="${item.href}"><strong>${item.title}</strong><span>${item.description}</span></a></li>`,
+  ).join('\n');
+  return page(
+    '안내',
+    `<h1>${APP_NAME} 안내</h1>\n<p>서비스 이용에 필요한 문서입니다.</p>\n<ul class="cards">\n${cards}\n</ul>`,
   );
 }
