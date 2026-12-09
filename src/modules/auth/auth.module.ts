@@ -5,6 +5,8 @@ import { PassportModule } from '@nestjs/passport';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { requireEnv } from '../../common/config/require-env';
 import { User } from '../users/user.entity';
+import { AccountAnonymizerService } from '../users/account-anonymizer.service';
+import { AppleTokenRevokerService } from './apple-token-revoker.service';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { RefreshToken } from './refresh-token.entity';
@@ -23,7 +25,7 @@ import { JwtStrategy } from './strategies/jwt.strategy';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy],
-  exports: [JwtStrategy, PassportModule, JwtModule],
+  providers: [AuthService, JwtStrategy, AccountAnonymizerService, AppleTokenRevokerService],
+  exports: [JwtStrategy, PassportModule, JwtModule, AccountAnonymizerService],
 })
 export class AuthModule {}

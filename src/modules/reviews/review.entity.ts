@@ -40,6 +40,10 @@ export class Review {
   @Column({ unique: true, nullable: true })
   kakaoReviewToken: string | null;
 
+  // 값이 있으면 앱에 노출하지 않고 평점에서도 제외 (탈퇴·관리자 조치)
+  @Column({ type: 'timestamp', nullable: true })
+  hiddenAt: Date | null;
+
   @CreateDateColumn()
   createdAt: Date;
 

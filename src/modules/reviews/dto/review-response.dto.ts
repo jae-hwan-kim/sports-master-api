@@ -30,6 +30,9 @@ export class ReviewResponseDto {
   @ApiProperty({ description: '삭제 요청 여부', example: false })
   deleteRequested: boolean;
 
+  @ApiPropertyOptional({ description: '조회한 사람이 작성한 리뷰인지 (명인 리뷰 목록에서만 제공)' })
+  isMine?: boolean;
+
   @ApiProperty({ description: '리뷰 대상 명인 프로필 ID', example: 3 })
   expertProfileId: number;
 

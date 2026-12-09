@@ -9,6 +9,9 @@ import { UpdateExpertProfileDto } from './dto/update-expert-profile.dto';
 import { ExpertProfile } from './expert-profile.entity';
 import { ensureExpertProfile, expertDisplayName } from './ensure-expert-profile';
 import { User, UserMode } from '../users/user.entity';
+import { assertNoBannedWords } from '../moderation/banned-words';
+import { applyExpertVisibility, isExpertVisible } from '../moderation/visibility';
+import { VisibilityService } from '../moderation/visibility.service';
 
 // 페이지네이션 도입 전 상한
 const EXPERT_LIST_LIMIT = 100;
@@ -18,9 +21,11 @@ export class ExpertProfilesService {
   constructor(
     @InjectRepository(ExpertProfile) private readonly expertProfileRepository: Repository<ExpertProfile>,
     private readonly storage: StorageService,
+    private readonly visibility: VisibilityService,
   ) {}
 
   async create(userId: number, dto: CreateExpertProfileDto): Promise<ExpertProfileResponseDto> {
+    assertNoBannedWords(dto.centerName, dto.representativeService, dto.bio, dto.keywordTags);
     const existing = await this.expertProfileRepository.findOne({ where: { userId } });
     if (existing) throw new ConflictException('이미 명인 프로필이 존재합니다.');
 
@@ -48,14 +53,20 @@ export class ExpertProfilesService {
     return this.toDto(existing);
   }
 
-  async getById(id: number): Promise<ExpertProfileResponseDto> {
-    const profile = await this.expertProfileRepository.findOne({ where: { id } });
-    if (!profile) throw new NotFoundException('명인 프로필이 없습니다.');
+  async getById(viewerId: number, id: number): Promise<ExpertProfileResponseDto> {
+    const profile = await this.expertProfileRepository.findOne({ where: { id }, relations: { user: true } });
+    const visible =
+      !!profile?.user &&
+      (profile.userId === viewerId || isExpertVisible(profile, await this.visibility.getHidden(viewerId)));
+    if (!profile || !visible) throw new NotFoundException('명인 프로필이 없습니다.');
     return this.toDto(profile);
   }
 
   // 명인탐색 — 활성 회원의 명인 전체, 검색어/지역/최소 평점은 주어진 것만 적용
-  async list(filter: { q?: string; region?: string; minRating?: number }): Promise<ExpertListItemDto[]> {
+  async list(
+    viewerId: number,
+    filter: { q?: string; region?: string; minRating?: number },
+  ): Promise<ExpertListItemDto[]> {
     const qb = this.expertProfileRepository
       .createQueryBuilder('ep')
       .innerJoinAndSelect('ep.user', 'u')
@@ -63,6 +74,7 @@ export class ExpertProfilesService {
       .andWhere('u.isActive = true')
       // 지역도 입력하지 않은 빈 프로필(가입 직후 자동 생성분)은 노출하지 않음
       .andWhere("ep.region <> ''");
+    applyExpertVisibility(qb, await this.visibility.getHidden(viewerId));
 
     const q = filter.q?.trim();
     if (q) {
@@ -108,6 +120,14 @@ export class ExpertProfilesService {
   }
 
   async updateMe(userId: number, dto: UpdateExpertProfileDto): Promise<ExpertProfileResponseDto> {
+    assertNoBannedWords(
+      dto.centerName,
+      dto.representativeService,
+      dto.bio,
+      dto.displayName,
+      dto.careerText,
+      dto.keywordTags,
+    );
     const profile = await ensureExpertProfile(this.expertProfileRepository.manager, userId);
 
     if (dto.region !== undefined) profile.region = dto.region;

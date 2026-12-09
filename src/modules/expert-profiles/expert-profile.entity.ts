@@ -107,6 +107,10 @@ export class ExpertProfile {
   @Column({ type: 'timestamp', nullable: true })
   adExpiresAt: Date | null;
 
+  // 값이 있으면 관리자 조치로 숨긴 프로필
+  @Column({ type: 'timestamp', nullable: true })
+  hiddenAt: Date | null;
+
   @CreateDateColumn()
   createdAt: Date;
 

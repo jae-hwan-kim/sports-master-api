@@ -24,6 +24,9 @@ export class UserResponseDto {
 
   @ApiProperty({ description: '가입일', example: '2024-01-15T09:00:00.000Z' })
   createdAt: Date;
+
+  @ApiProperty({ description: '이용약관 동의 여부', example: true })
+  hasAgreedTerms: boolean;
 }
 
 export class UpdateModeResponseDto {

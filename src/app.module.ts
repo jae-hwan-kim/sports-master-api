@@ -6,9 +6,10 @@ import { WinstonModule } from 'nest-winston';
 import { StorageModule } from './common/storage/storage.module';
 import { AppController } from './app.controller';
 import { RequestLogInterceptor } from './common/interceptors/request-log.interceptor';
-import { AppService } from './app.service';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor';
 import { loggerConfig } from './config/logger.config';
+import { AdminAuthModule } from './modules/admin-auth/admin-auth.module';
+import { AdminModule } from './modules/admin/admin.module';
 import { AiRecommendationsModule } from './modules/ai-recommendations/ai-recommendations.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { CertificationsModule } from './modules/certifications/certifications.module';
@@ -16,7 +17,9 @@ import { CustomerProfilesModule } from './modules/customer-profiles/customer-pro
 import { DiagnosesModule } from './modules/diagnoses/diagnoses.module';
 import { ExpertProfilesModule } from './modules/expert-profiles/expert-profiles.module';
 import { FavoriteExpertsModule } from './modules/favorite-experts/favorite-experts.module';
+import { LegalModule } from './modules/legal/legal.module';
 import { HomeModule } from './modules/home/home.module';
+import { ModerationModule } from './modules/moderation/moderation.module';
 import { ReviewsModule } from './modules/reviews/reviews.module';
 import { UsersModule } from './modules/users/users.module';
 
@@ -56,6 +59,8 @@ import { UsersModule } from './modules/users/users.module';
         };
       },
     }),
+    AdminAuthModule,
+    AdminModule,
     AiRecommendationsModule,
     AuthModule,
     CertificationsModule,
@@ -64,12 +69,13 @@ import { UsersModule } from './modules/users/users.module';
     ExpertProfilesModule,
     FavoriteExpertsModule,
     HomeModule,
+    LegalModule,
+    ModerationModule,
     ReviewsModule,
     UsersModule,
   ],
   controllers: [AppController],
   providers: [
-    AppService,
     { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
     { provide: APP_INTERCEPTOR, useClass: RequestLogInterceptor },
   ],

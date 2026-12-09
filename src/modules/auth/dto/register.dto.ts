@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEmail, IsEnum, IsNotEmpty, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsEmail, IsEnum, IsNotEmpty, IsOptional, IsString, MaxLength, MinLength, IsBoolean } from 'class-validator';
 
 export enum UserMode {
   EXPERT = 'expert',
@@ -33,4 +33,9 @@ export class RegisterDto {
   @IsOptional()
   @IsEnum(UserMode)
   mode?: UserMode;
+
+  @ApiPropertyOptional({ description: '이용약관 동의 여부' })
+  @IsOptional()
+  @IsBoolean()
+  agreedTerms?: boolean;
 }

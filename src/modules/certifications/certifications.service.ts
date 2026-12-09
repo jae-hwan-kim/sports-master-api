@@ -58,7 +58,11 @@ export class CertificationsService {
     return certifications.map(c => this.toResponseDto(c));
   }
 
-  async updateStatus(id: number, dto: UpdateCertificationStatusDto): Promise<CertificationResponseDto> {
+  async updateStatus(
+    id: number,
+    dto: UpdateCertificationStatusDto,
+    adminId: number | null = null,
+  ): Promise<CertificationResponseDto> {
     const certification = await this.certificationRepository.findOne({ where: { id } });
     if (!certification) {
       throw new NotFoundException('자격증 검수 요청을 찾을 수 없습니다.');
@@ -67,6 +71,7 @@ export class CertificationsService {
     certification.status =
       dto.status === 'approved' ? CertificationReviewStatus.APPROVED : CertificationReviewStatus.REJECTED;
     certification.adminComment = dto.rejectReason ?? null;
+    certification.processedByAdminId = adminId;
     const updated = await this.certificationRepository.save(certification);
     return this.toResponseDto(updated);
   }

@@ -55,15 +55,15 @@ export class ExpertProfilesController {
   @ApiOperation({ summary: '명인 목록 조회 (고객 명인탐색) — 필터 없으면 전체' })
   @ApiDataResponse(ExpertListItemDto, { isArray: true })
   @Get()
-  list(@Query() query: ListExpertsQueryDto) {
-    return this.expertProfilesService.list(query);
+  list(@Req() req: AuthenticatedRequest, @Query() query: ListExpertsQueryDto) {
+    return this.expertProfilesService.list(req.user.id, query);
   }
 
   @ApiOperation({ summary: '명인 프로필 상세 조회 (고객용)' })
   @ApiDataResponse(ExpertProfileResponseDto)
   @Get(':id')
-  getById(@Param('id', ParseIntPipe) id: number) {
-    return this.expertProfilesService.getById(id);
+  getById(@Req() req: AuthenticatedRequest, @Param('id', ParseIntPipe) id: number) {
+    return this.expertProfilesService.getById(req.user.id, id);
   }
 
   @ApiOperation({ summary: '내 명인 프로필 수정' })

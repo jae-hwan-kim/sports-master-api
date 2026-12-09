@@ -85,13 +85,14 @@ export class ReviewsController {
   @ApiDataResponse(PaginatedReviewsDto)
   @Get('experts/:expertProfileId')
   getExpertReviews(
+    @Req() req: AuthenticatedRequest,
     @Param('expertProfileId', ParseIntPipe) expertProfileId: number,
     @Query('sort') sort?: 'latest' | 'best',
     @Query('photoOnly', new ParseBoolPipe({ optional: true })) photoOnly?: boolean,
     @Query('page', new ParseIntPipe({ optional: true })) page?: number,
     @Query('limit', new ParseIntPipe({ optional: true })) limit?: number,
   ) {
-    return this.reviewsService.getExpertReviews(expertProfileId, { sort, photoOnly, page, limit });
+    return this.reviewsService.getExpertReviews(req.user.id, expertProfileId, { sort, photoOnly, page, limit });
   }
 
   @ApiOperation({ summary: '특정 명인의 리뷰 요약' })

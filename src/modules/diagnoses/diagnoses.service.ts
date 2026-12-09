@@ -15,6 +15,8 @@ import {
 import { DiagnosisGender, DiagnosisRequest, DiagnosisStatus } from './diagnosis-request.entity';
 import { ensureExpertProfile, expertDisplayName } from '../expert-profiles/ensure-expert-profile';
 import { userDisplayName } from '../users/user-display-name';
+import { isExpertAvailable, isExpertVisible } from '../moderation/visibility';
+import { VisibilityService } from '../moderation/visibility.service';
 
 @Injectable()
 export class DiagnosesService {
@@ -29,6 +31,7 @@ export class DiagnosesService {
     private readonly userRepository: Repository<User>,
     @InjectRepository(Review)
     private readonly reviewRepository: Repository<Review>,
+    private readonly visibility: VisibilityService,
   ) {}
 
   // 리뷰 작성 대상 = 진단요청한 명인 + 리뷰 링크로 방문한 명인, 본인 명인 제외
@@ -50,13 +53,14 @@ export class DiagnosesService {
     ];
     if (expertProfileIds.length === 0) return [];
 
+    const hidden = await this.visibility.getHidden(userId);
     const experts = (
       await this.expertProfileRepository
         .createQueryBuilder('ep')
         .leftJoinAndSelect('ep.user', 'user')
         .whereInIds(expertProfileIds)
         .getMany()
-    ).filter(ep => ep.userId !== userId);
+    ).filter(ep => isExpertVisible(ep, hidden) && ep.userId !== userId);
 
     const writtenReviews = await this.reviewRepository
       .createQueryBuilder('r')
@@ -81,8 +85,11 @@ export class DiagnosesService {
   }
 
   async createRequest(userId: number, dto: CreateDiagnosisRequestDto): Promise<DiagnosisRequestResponseDto> {
-    const expert = await this.expertProfileRepository.findOne({ where: { id: dto.expertProfileId } });
-    if (!expert) throw new NotFoundException('명인 프로필이 없습니다.');
+    const expert = await this.expertProfileRepository.findOne({
+      where: { id: dto.expertProfileId },
+      relations: { user: true },
+    });
+    if (!expert || !isExpertAvailable(expert)) throw new NotFoundException('명인 프로필이 없습니다.');
 
     const user = await this.userRepository.findOne({ where: { id: userId } });
     if (!user) throw new NotFoundException('사용자를 찾을 수 없습니다.');
@@ -122,8 +129,10 @@ export class DiagnosesService {
       relations: { customer: true },
       order: { createdAt: 'ASC' },
     });
+    const hidden = await this.visibility.getHidden(userId);
+    const shown = requests.filter(r => !hidden.userIds.includes(r.customerId));
 
-    const customerIds = requests.map(r => r.customerId);
+    const customerIds = shown.map(r => r.customerId);
     const profiles =
       customerIds.length > 0
         ? await this.customerProfileRepository
@@ -134,7 +143,7 @@ export class DiagnosesService {
 
     const profileMap = new Map(profiles.map(p => [p.userId, p]));
 
-    return requests.map(r => {
+    return shown.map(r => {
       const cp = profileMap.get(r.customerId) ?? null;
       return {
         id: r.id,

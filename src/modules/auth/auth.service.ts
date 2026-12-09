@@ -20,6 +20,9 @@ import { RegisterDto } from './dto/register.dto';
 import { WithdrawDto } from './dto/withdraw.dto';
 import { ensureExpertProfile } from '../expert-profiles/ensure-expert-profile';
 import { userDisplayName } from '../users/user-display-name';
+import { AccountAnonymizerService } from '../users/account-anonymizer.service';
+import { AppleTokenRevokerService } from './apple-token-revoker.service';
+import { assertNoBannedWords } from '../moderation/banned-words';
 
 const APPLE_JWKS_URI = 'https://appleid.apple.com/auth/keys';
 const APPLE_ISSUER = 'https://appleid.apple.com';
@@ -34,6 +37,8 @@ export class AuthService {
     @InjectRepository(RefreshToken) private readonly refreshTokenRepository: Repository<RefreshToken>,
     private readonly jwtService: JwtService,
     private readonly config: ConfigService,
+    private readonly anonymizer: AccountAnonymizerService,
+    private readonly appleRevoker: AppleTokenRevokerService,
   ) {}
 
   async checkNickname(nickname: string): Promise<{ available: boolean }> {
@@ -50,11 +55,12 @@ export class AuthService {
   }
 
   async register(dto: RegisterDto): Promise<AuthTokenResponseDto> {
+    assertNoBannedWords(dto.nickname);
     const existing = await this.userRepository.findOne({ where: { email: dto.email }, withDeleted: true });
     if (existing) {
       if (!existing.deletedAt) throw new ConflictException('이미 가입된 이메일입니다.');
-      // 탈퇴 계정: unique 슬롯 해제 후 신규 가입 허용
-      await this.userRepository.update(existing.id, { email: null, nickname: null });
+      // 예전 방식으로 탈퇴해 값이 남은 계정 — 익명화한 뒤 새 계정으로 가입
+      await this.anonymizer.anonymize(existing.id);
     }
 
     const existingNickname = await this.userRepository.findOne({
@@ -63,7 +69,7 @@ export class AuthService {
     });
     if (existingNickname) {
       if (!existingNickname.deletedAt) throw new ConflictException('이미 사용중인 닉네임입니다.');
-      await this.userRepository.update(existingNickname.id, { nickname: null });
+      await this.anonymizer.anonymize(existingNickname.id);
     }
 
     const hashedPassword = await bcrypt.hash(dto.password, 10);
@@ -77,6 +83,7 @@ export class AuthService {
         currentMode: (dto.mode as unknown as UserMode) ?? UserMode.CUSTOMER,
         // register()는 앱에서 항상 SignUpRoleSelect에서 명시적으로 고른 mode와 함께 호출됨
         hasSelectedMode: true,
+        termsAgreedAt: dto.agreedTerms ? new Date() : null,
         personalCode: await this.generatePersonalCode(),
       }),
     );
@@ -226,10 +233,10 @@ export class AuthService {
       }
     }
 
-    // unique 컬럼을 null로 해제해야 soft-delete 후 DB unique 제약 위반 없이 재가입 가능
-    await this.userRepository.update(userId, { nickname: null, name: null, email: null });
-    await this.refreshTokenRepository.delete({ userId });
-    await this.userRepository.softDelete(userId);
+    if (user.authProvider === AuthProvider.APPLE && dto.appleAuthorizationCode) {
+      await this.appleRevoker.revoke(dto.appleAuthorizationCode);
+    }
+    await this.anonymizer.anonymize(userId);
   }
 
   private async findOrCreateSocialUser(params: {
@@ -238,24 +245,18 @@ export class AuthService {
     email: string | null;
     name: string | null;
   }): Promise<OAuthTokenResponseDto> {
-    // withDeleted: true — 탈퇴(soft-delete)된 계정도 포함해 조회
-    // soft-delete된 계정이면 재가입으로 간주하고 restore 처리
     let user = await this.userRepository.findOne({
       where: { authProvider: params.provider, socialId: params.socialId },
       withDeleted: true,
     });
     let isNewUser = false;
 
+    // 탈퇴한 계정은 복구하지 않는다. 예전 방식으로 탈퇴해 socialId가 남은 계정은 익명화하고 새로 가입
     if (user?.deletedAt) {
-      await this.userRepository.restore(user.id);
-      // 탈퇴 후 재가입으로 간주 — 모드 선택부터 다시 진행
-      await this.userRepository.update(user.id, {
-        hasSelectedMode: false,
-        currentMode: UserMode.CUSTOMER,
-      });
-      user = (await this.userRepository.findOne({ where: { id: user.id } }))!;
-      isNewUser = true;
-    } else if (!user && params.email) {
+      await this.anonymizer.anonymize(user.id);
+      user = null;
+    }
+    if (!user && params.email) {
       const existingByEmail = await this.userRepository.findOne({ where: { email: params.email } });
       if (existingByEmail) {
         throw new ConflictException('이미 다른 방식으로 가입된 이메일입니다. 기존 로그인 방식을 이용해주세요.');
@@ -287,6 +288,7 @@ export class AuthService {
   }
 
   private async issueTokens(user: User): Promise<AuthTokenResponseDto> {
+    if (user.isActive === false) throw new UnauthorizedException('이용이 정지된 계정입니다.');
     const payload = { sub: user.id, currentMode: user.currentMode };
     const accessToken = await this.jwtService.signAsync(payload, {
       secret: requireEnv(this.config, 'JWT_ACCESS_SECRET'),
@@ -315,6 +317,7 @@ export class AuthService {
       socialProvider: user.authProvider,
       hasSelectedMode: user.hasSelectedMode,
       hasSubmittedCertification: user.hasSubmittedCertification,
+      hasAgreedTerms: !!user.termsAgreedAt,
     };
 
     return { user: authUser, accessToken, refreshToken };

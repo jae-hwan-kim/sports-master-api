@@ -45,8 +45,8 @@ export class HomeController {
   @ApiOperation({ summary: '고객 홈: 이달의 소개 명인 목록' })
   @ApiDataResponse(FeaturedExpertDto, { isArray: true })
   @Get('featured-experts')
-  getFeaturedExperts() {
-    return this.homeService.getFeaturedExperts();
+  getFeaturedExperts(@Req() req: AuthenticatedRequest) {
+    return this.homeService.getFeaturedExperts(req.user.id);
   }
 
   @ApiOperation({ summary: '명인 홈: 요청진단 미리보기 (신청순 최대 3개)' })
