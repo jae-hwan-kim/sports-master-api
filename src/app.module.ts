@@ -6,7 +6,6 @@ import { WinstonModule } from 'nest-winston';
 import { StorageModule } from './common/storage/storage.module';
 import { AppController } from './app.controller';
 import { RequestLogInterceptor } from './common/interceptors/request-log.interceptor';
-import { AppService } from './app.service';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor';
 import { loggerConfig } from './config/logger.config';
 import { AdminAuthModule } from './modules/admin-auth/admin-auth.module';
@@ -77,7 +76,6 @@ import { UsersModule } from './modules/users/users.module';
   ],
   controllers: [AppController],
   providers: [
-    AppService,
     { provide: APP_INTERCEPTOR, useClass: ResponseInterceptor },
     { provide: APP_INTERCEPTOR, useClass: RequestLogInterceptor },
   ],
